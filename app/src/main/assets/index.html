@@ -272,7 +272,9 @@ overflow-wrap: anywhere;
 #deletePostDialog,
 #deleteProfileAvatarDialog,
 #deleteCommentDialog,
-#reviewPaymentDialog {
+#reviewPaymentDialog,
+#removeGroupMemberDialog,
+#leaveGroupDialog {
   width: calc(100% - 40px);
   max-width: 360px;
   padding: 24px;
@@ -286,14 +288,18 @@ overflow-wrap: anywhere;
 #deletePostDialog::backdrop,
 #deleteProfileAvatarDialog::backdrop,
 #deleteCommentDialog::backdrop,
-#reviewPaymentDialog::backdrop {
+#reviewPaymentDialog::backdrop,
+#removeGroupMemberDialog::backdrop,
+#leaveGroupDialog::backdrop {
   background: rgba(0, 0, 0, 0.75);
 }
 
 #deletePostDialog h3,
 #deleteProfileAvatarDialog h3,
 #deleteCommentDialog h3,
-#reviewPaymentDialog h3 {
+#reviewPaymentDialog h3,
+ #removeGroupMemberDialog h3,
+#leaveGroupDialog h3 {
   margin: 0 0 10px;
   font-size: 19px;
 }
@@ -301,7 +307,9 @@ overflow-wrap: anywhere;
 #deletePostDialog p,
 #deleteProfileAvatarDialog p,
 #deleteCommentDialog p,
-#reviewPaymentDialog p {
+#reviewPaymentDialog p,
+#removeGroupMemberDialog p,
+#leaveGroupDialog p {
   margin: 0 0 24px;
   color: #aab4c0;
   font-size: 13px;
@@ -1903,6 +1911,7 @@ async function openGroupSettings() {
 
         document.getElementById('groupSettingsPrivacy').textContent =
             group.privacy === 'private' ? 'Private group' : 'Public group';
+            await loadGroupMembers(groupId);
 
         const inviteButton = document.querySelector(
     '#groupSettingsDialog .group-settings-action'
@@ -1920,6 +1929,209 @@ if (inviteButton) {
     } catch (error) {
         console.error('ClickVibe: Could not load group settings:', error);
         toast('Group settings error: ' + (error.message || 'Unknown error'));
+    }
+}
+async function loadGroupMembers(groupId) {
+    const client = window.clickVibeSupabase;
+    const container = document.getElementById('groupMembersList');
+
+    if (!client || !container) return;
+
+    container.innerHTML = '<div class="empty">Loading members...</div>';
+
+    try {
+        const { data: sessionData, error: sessionError } =
+            await client.auth.getSession();
+
+        if (sessionError) throw sessionError;
+
+        const user = sessionData.session?.user;
+
+        if (!user) throw new Error('Please sign in again.');
+
+        const { data: members, error: membersError } = await client
+            .from('group_members')
+            .select('user_id, role')
+            .eq('group_id', groupId)
+            .eq('status', 'active');
+
+        if (membersError) throw membersError;
+
+        if (!members || members.length === 0) {
+            container.innerHTML = '<div class="empty">No members found.</div>';
+            return;
+        }
+
+        const currentMember = members.find(
+            member => member.user_id === user.id
+        );
+
+        const myRole = currentMember?.role;
+
+        const userIds = members.map(member => member.user_id);
+
+        const { data: profiles, error: profilesError } = await client
+            .from('member_profiles')
+            .select('user_id, display_name')
+            .in('user_id', userIds);
+
+        if (profilesError) throw profilesError;
+
+        container.innerHTML = members.map(member => {
+            const profile = profiles?.find(
+                p => p.user_id === member.user_id
+            );
+
+            const name = profile?.display_name || 'ClickVibe member';
+
+            const canRemove =
+                member.user_id !== user.id &&
+                (
+                    (myRole === 'owner' &&
+                        member.role !== 'owner') ||
+                    (myRole === 'moderator' &&
+                        member.role === 'member')
+                );
+
+            return `
+                <div style="
+                    display:flex;
+                    align-items:center;
+                    justify-content:space-between;
+                    gap:12px;
+                    padding:12px 0;
+                    border-bottom:1px solid #293541;
+                ">
+                    <div style="min-width:0">
+                        <div style="
+                            font-size:13px;
+                            font-weight:700;
+                            overflow-wrap:anywhere;
+                        ">${escapeHtml(name)}</div>
+                        <div style="
+                            margin-top:4px;
+                            color:#91a3b7;
+                            font-size:11px;
+                            text-transform:capitalize;
+                        ">${escapeHtml(member.role)}</div>
+                    </div>
+
+                    ${canRemove ? `
+                        <button class="btn small"
+                            onclick="removeGroupMember('${groupId}', '${member.user_id}')">
+                            Remove
+                        </button>
+                    ` : ''}
+                </div>
+            `;
+        }).join('');
+
+        if (myRole && myRole !== 'owner') {
+            container.innerHTML += `
+                <button class="btn small"
+                    style="margin-top:18px;width:100%"
+                    onclick="leaveCurrentGroup('${groupId}')">
+                    Leave group
+                </button>
+            `;
+        }
+
+    } catch (error) {
+        console.error('ClickVibe: Could not load group members:', error);
+        container.innerHTML =
+            '<div class="empty">Could not load group members.</div>';
+    }
+}
+let pendingGroupRemoval = null;
+let pendingGroupLeaveId = null;
+
+function closeGroupActionDialog(dialogId) {
+    document.getElementById(dialogId)?.close();
+
+    if (dialogId === 'removeGroupMemberDialog') {
+        pendingGroupRemoval = null;
+    }
+
+    if (dialogId === 'leaveGroupDialog') {
+        pendingGroupLeaveId = null;
+    }
+}
+
+async function removeGroupMember(groupId, userId) {
+    pendingGroupRemoval = { groupId, userId };
+
+    document.getElementById('removeGroupMemberDialog').showModal();
+}
+
+async function confirmRemoveGroupMember() {
+    const pending = pendingGroupRemoval;
+    pendingGroupRemoval = null;
+
+    document.getElementById('removeGroupMemberDialog').close();
+
+    if (!pending) return;
+
+    const client = window.clickVibeSupabase;
+
+    if (!client) return;
+
+    try {
+        const { error } = await client.rpc('remove_group_member', {
+            p_group_id: pending.groupId,
+            p_user_id: pending.userId
+        });
+
+        if (error) throw error;
+
+        toast('Member removed.');
+        await loadGroupMembers(pending.groupId);
+
+    } catch (error) {
+        console.error('ClickVibe: Could not remove member:', error);
+        toast('Could not remove member: ' + error.message);
+    }
+}
+
+async function leaveCurrentGroup(groupId) {
+    pendingGroupLeaveId = groupId;
+
+    document.getElementById('leaveGroupDialog').showModal();
+}
+
+async function confirmLeaveGroup() {
+    const groupId = pendingGroupLeaveId;
+    pendingGroupLeaveId = null;
+
+    document.getElementById('leaveGroupDialog').close();
+
+    if (!groupId) return;
+
+    const client = window.clickVibeSupabase;
+
+    if (!client) return;
+
+    try {
+        const { error } = await client.rpc('leave_group', {
+            p_group_id: groupId
+        });
+
+        if (error) throw error;
+
+        document.getElementById('groupSettingsDialog').close();
+
+        if (window.currentGroupId === groupId) {
+            window.currentGroupId = null;
+        }
+
+        toast('You left the group.');
+
+        navigate('groups');
+        await loadMyGroups();
+        await loadDiscoverGroups();
+
+    } catch (error) {
+        console.error('ClickVibe: Could not leave group:', error);
+        toast('Could not leave group: ' + error.message);
     }
 }
 function openGroupInviteDialog() {
@@ -4103,6 +4315,43 @@ cvInitAuth();
         </button>
     </div>
 </dialog>
+<dialog id="removeGroupMemberDialog">
+    <h3>Remove this member?</h3>
+    <p>This person will lose access to the group.</p>
+
+    <div class="delete-dialog-actions">
+        <button type="button"
+                class="delete-dialog-cancel"
+                onclick="closeGroupActionDialog('removeGroupMemberDialog')">
+            Cancel
+        </button>
+
+        <button type="button"
+                class="delete-dialog-confirm"
+                onclick="confirmRemoveGroupMember()">
+            Remove
+        </button>
+    </div>
+</dialog>
+
+<dialog id="leaveGroupDialog">
+    <h3>Leave this group?</h3>
+    <p>You will lose access to this group's messages.</p>
+
+    <div class="delete-dialog-actions">
+        <button type="button"
+                class="delete-dialog-cancel"
+                onclick="closeGroupActionDialog('leaveGroupDialog')">
+            Cancel
+        </button>
+
+        <button type="button"
+                class="delete-dialog-confirm"
+                onclick="confirmLeaveGroup()">
+            Leave
+        </button>
+    </div>
+</dialog>
 <dialog id="createGroupDialog">
     <h3>Create a group</h3>
     <p>Bring people together around a shared interest or goal.</p>
@@ -4166,6 +4415,13 @@ cvInitAuth();
         </span>
         <span class="group-settings-arrow">›</span>
     </button>
+    <div class="group-settings-section-label" style="margin-top:24px">
+        GROUP MEMBERS
+    </div>
+
+    <div id="groupMembersList">
+        <div class="empty">Loading members...</div>
+    </div>
 </dialog>
 <dialog id="groupInviteDialog" class="group-invite-dialog">
     <div class="group-invite-header">
