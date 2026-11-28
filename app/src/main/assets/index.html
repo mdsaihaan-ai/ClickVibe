@@ -274,6 +274,7 @@ overflow-wrap: anywhere;
 #deleteCommentDialog,
 #reviewPaymentDialog,
 #removeGroupMemberDialog,
+#deleteGroupDialog,
 #leaveGroupDialog {
   width: calc(100% - 40px);
   max-width: 360px;
@@ -290,6 +291,7 @@ overflow-wrap: anywhere;
 #deleteCommentDialog::backdrop,
 #reviewPaymentDialog::backdrop,
 #removeGroupMemberDialog::backdrop,
+#deleteGroupDialog::backdrop,
 #leaveGroupDialog::backdrop {
   background: rgba(0, 0, 0, 0.75);
 }
@@ -299,6 +301,7 @@ overflow-wrap: anywhere;
 #deleteCommentDialog h3,
 #reviewPaymentDialog h3,
  #removeGroupMemberDialog h3,
+ #deleteGroupDialog h3,
 #leaveGroupDialog h3 {
   margin: 0 0 10px;
   font-size: 19px;
@@ -309,6 +312,7 @@ overflow-wrap: anywhere;
 #deleteCommentDialog p,
 #reviewPaymentDialog p,
 #removeGroupMemberDialog p,
+#deleteGroupDialog p,
 #leaveGroupDialog p {
   margin: 0 0 24px;
   color: #aab4c0;
@@ -1967,6 +1971,14 @@ async function loadGroupMembers(groupId) {
         );
 
         const myRole = currentMember?.role;
+        const deleteButton = document.getElementById('deleteGroupButton');
+
+if (deleteButton) {
+    deleteButton.style.display =
+        myRole === 'owner' || myRole === 'moderator'
+            ? 'block'
+            : 'none';
+}
 
         const userIds = members.map(member => member.user_id);
 
@@ -2044,6 +2056,7 @@ async function loadGroupMembers(groupId) {
 }
 let pendingGroupRemoval = null;
 let pendingGroupLeaveId = null;
+let pendingGroupDeleteId = null;
 
 function closeGroupActionDialog(dialogId) {
     document.getElementById(dialogId)?.close();
@@ -2054,6 +2067,9 @@ function closeGroupActionDialog(dialogId) {
 
     if (dialogId === 'leaveGroupDialog') {
         pendingGroupLeaveId = null;
+    }
+        if (dialogId === 'deleteGroupDialog') {
+        pendingGroupDeleteId = null;
     }
 }
 
@@ -2132,6 +2148,51 @@ async function confirmLeaveGroup() {
     } catch (error) {
         console.error('ClickVibe: Could not leave group:', error);
         toast('Could not leave group: ' + error.message);
+    }
+}
+function openDeleteGroupDialog() {
+    const groupId = window.currentGroupId;
+
+    if (!groupId) return;
+
+    pendingGroupDeleteId = groupId;
+    document.getElementById('deleteGroupDialog').showModal();
+}
+
+async function confirmDeleteGroup() {
+    const groupId = pendingGroupDeleteId;
+    pendingGroupDeleteId = null;
+
+    document.getElementById('deleteGroupDialog').close();
+
+    if (!groupId) return;
+
+    const client = window.clickVibeSupabase;
+
+    if (!client) return;
+
+    try {
+        const { error } = await client.rpc('delete_group', {
+            p_group_id: groupId
+        });
+
+        if (error) throw error;
+
+        document.getElementById('groupSettingsDialog').close();
+
+        if (window.currentGroupId === groupId) {
+            window.currentGroupId = null;
+        }
+
+        toast('Group deleted.');
+
+        navigate('groups');
+        await loadMyGroups();
+        await loadDiscoverGroups();
+
+    } catch (error) {
+        console.error('ClickVibe: Could not delete group:', error);
+        toast('Could not delete group: ' + error.message);
     }
 }
 function openGroupInviteDialog() {
@@ -4352,6 +4413,24 @@ cvInitAuth();
         </button>
     </div>
 </dialog>
+<dialog id="deleteGroupDialog">
+    <h3>Delete this group?</h3>
+    <p>This will permanently delete the group, its messages, members and invitations. This cannot be undone.</p>
+
+    <div class="delete-dialog-actions">
+        <button type="button"
+                class="delete-dialog-cancel"
+                onclick="closeGroupActionDialog('deleteGroupDialog')">
+            Cancel
+        </button>
+
+        <button type="button"
+                class="delete-dialog-confirm"
+                onclick="confirmDeleteGroup()">
+            Delete
+        </button>
+    </div>
+</dialog>
 <dialog id="createGroupDialog">
     <h3>Create a group</h3>
     <p>Bring people together around a shared interest or goal.</p>
@@ -4422,6 +4501,20 @@ cvInitAuth();
     <div id="groupMembersList">
         <div class="empty">Loading members...</div>
     </div>
+    <button
+            id="deleteGroupButton"
+            class="btn"
+            style="
+        display:none;
+        width:100%;
+        margin-top:24px;
+        background:#b93838;
+        color:white;
+        border:1px solid #b93838;
+    "
+            onclick="openDeleteGroupDialog()">
+        Delete group
+    </button>
 </dialog>
 <dialog id="groupInviteDialog" class="group-invite-dialog">
     <div class="group-invite-header">
