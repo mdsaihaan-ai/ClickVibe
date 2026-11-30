@@ -1079,13 +1079,18 @@ flex: 1;
 
     </section>
 
-    <section id="exploreView" class="hidden">
-        <div class="eyebrow">Discover the work</div>
+    <section id="learnView" class="hidden">
+        <div class="eyebrow">Knowledge for builders</div>
+
         <div class="sectionhead">
-            <h2>Explore</h2>
+            <h2>Learn</h2>
         </div>
-        <p class="muted">Discover projects, prototypes, milestones, achievements and the work people are building.</p>
-        <div id="exploreList"></div>
+
+        <p class="muted">
+            Practical lessons to help you understand and build businesses.
+        </p>
+
+        <div id="learnList"></div>
     </section>
     <section id="postDetailView" class="hidden">
         <button class="btn" type="button" onclick="closePostDetail()">
@@ -1236,7 +1241,7 @@ flex: 1;
         <button class="nav active" data-view="home" onclick="navigateFromBottomNav('home')"><span class="ico">⌂</span>Home</button>
         <button class="nav" data-view="ideas" onclick="navigateFromBottomNav('ideas')"><span class="ico">✳</span>Ideas</button>
         <button class="nav" data-view="groups" onclick="navigateFromBottomNav('groups')"><span class="ico">♧</span>Groups</button>
-        <button class="nav" data-view="explore" onclick="navigateFromBottomNav('explore')"><span class="ico">⌕</span>Explore</button>
+        <button class="nav" data-view="learn" onclick="navigateFromBottomNav('learn')"><span class="ico">▤</span>Learn</button>
         <button class="nav" data-view="profile" onclick="navigateFromBottomNav('profile')"><span class="ico">◉</span>Profile</button>
     </nav></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -1251,6 +1256,7 @@ const seed=[
 ];
 
 let posts=[];let filter='All';
+let lessons = [];
 const $=id=>document.getElementById(id);function persist(){try{localStorage.setItem('cv_posts',JSON.stringify(posts))}catch(e){}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function iconFor(t){return ({Idea:'✳',Venture:'↗',Update:'↻',Discussion:'☷',Announcement:'✦'})[t]||'•'}
@@ -1361,10 +1367,43 @@ function requestInterstitialAtNaturalBreak() {
         console.warn('ClickVibe: Interstitial request failed.', error);
     }
 }
+
+async function loadLessons() {
+    const client = window.clickVibeSupabase;
+    const list = $('learnList');
+
+    if (!client || !list) return;
+
+    list.innerHTML = '<div class="empty">Loading lessons...</div>';
+
+    const { data, error } = await client
+        .from('learn_lessons')
+        .select('id, title, content, created_at')
+        .order('created_at', { ascending: false });
+
+    if (error) {
+        console.error('Could not load lessons:', error);
+        list.innerHTML = '<div class="empty">Could not load lessons.</div>';
+        return;
+    }
+
+    lessons = data || [];
+
+    list.innerHTML = lessons.length
+        ? lessons.map(lesson => `
+            <article class="card" style="cursor:pointer"
+                onclick="openLesson('${lesson.id}')">
+                <h3>${esc(lesson.title)}</h3>
+                <p class="muted">Read lesson →</p>
+            </article>
+        `).join('')
+        : '<div class="empty">No lessons published yet.</div>';
+}
+
 function navigateFromBottomNav(view) {
     navigate(view);
 
-    if (['home', 'ideas', 'groups', 'explore', 'profile'].includes(view)) {
+    if (['home', 'ideas', 'groups', 'learn', 'profile'].includes(view)) {
         requestInterstitialAtNaturalBreak();
     }
 }
@@ -1463,7 +1502,7 @@ function navigate(view){
     'ideas',
     'groups',
 'groupDetail',
-'explore',
+'learn',
         'postDetail',
     'profile',
     'create',
@@ -1478,7 +1517,7 @@ function navigate(view){
     const createFab = $('createPostFab');
 
 if (createFab) {
-const showFab = ['home', 'ideas', 'explore'].includes(view);
+const showFab = ['home', 'ideas'].includes(view);
 createFab.style.display = showFab ? '' : 'none';
 }
 
@@ -1486,7 +1525,9 @@ createFab.style.display = showFab ? '' : 'none';
 render();
 loadProfileAvatar();
 }
-
+if (view === 'learn') {
+    loadLessons();
+}
 
     if (view === 'notifications') {
     subscribeNotificationsRealtime();
