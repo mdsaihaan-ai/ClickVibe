@@ -1410,6 +1410,18 @@ if (createBtn) {
                 onclick="openLesson('${lesson.id}')">
                 <h3>${esc(lesson.title)}</h3>
                 <p class="muted">Read lesson →</p>
+${window.cvIsDeveloper ? `
+    <div style="display:flex;gap:8px">
+        <button class="btn"
+            onclick="event.stopPropagation(); openLessonEditor('${lesson.id}')">
+            Edit
+        </button>
+        <button class="btn"
+            onclick="event.stopPropagation(); openDeleteLesson('${lesson.id}')">
+            Delete
+        </button>
+    </div>
+` : ''}
             </article>
         `).join('')
         : '<div class="empty">No lessons published yet.</div>';
@@ -1482,6 +1494,35 @@ async function saveLesson() {
 
     closeLessonEditor();
     toast('Lesson saved.');
+    await loadLessons();
+}
+let pendingDeleteLessonId = null;
+
+function openDeleteLesson(id) {
+    if (!window.cvIsDeveloper) return;
+
+    pendingDeleteLessonId = id;
+    $('deleteLessonDialog').showModal();
+}
+
+async function confirmDeleteLesson() {
+    if (!window.cvIsDeveloper || !pendingDeleteLessonId) return;
+
+    const id = pendingDeleteLessonId;
+    const { error } = await window.clickVibeSupabase
+        .from('learn_lessons')
+        .delete()
+        .eq('id', id);
+
+    if (error) {
+        console.error('Could not delete lesson:', error);
+        toast('Could not delete lesson.');
+        return;
+    }
+
+    pendingDeleteLessonId = null;
+    $('deleteLessonDialog').close();
+    toast('Lesson deleted.');
     await loadLessons();
 }
 function navigateFromBottomNav(view) {
@@ -4837,6 +4878,21 @@ cvInitAuth();
         <button type="button" class="delete-dialog-confirm"
                 onclick="saveLesson()">
             Save lesson
+        </button>
+    </div>
+</dialog>
+<dialog id="deleteLessonDialog">
+    <h3>Delete lesson?</h3>
+    <p>This lesson will be permanently deleted.</p>
+
+    <div class="delete-dialog-actions">
+        <button type="button" class="delete-dialog-cancel"
+                onclick="document.getElementById('deleteLessonDialog').close()">
+            Cancel
+        </button>
+        <button type="button" class="delete-dialog-confirm"
+                onclick="confirmDeleteLesson()">
+            Delete
         </button>
     </div>
 </dialog>
