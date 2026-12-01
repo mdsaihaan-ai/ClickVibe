@@ -1084,6 +1084,10 @@ flex: 1;
 
         <div class="sectionhead">
             <h2>Learn</h2>
+            <button class="btn" id="createLessonBtn" onclick="openLessonEditor()"
+                    style="display:none">
+                + Create lesson
+            </button>
         </div>
 
         <p class="muted">
@@ -1395,6 +1399,10 @@ async function loadLessons() {
     }
 
     lessons = data || [];
+    const createBtn = $('createLessonBtn');
+if (createBtn) {
+    createBtn.style.display = window.cvIsDeveloper ? '' : 'none';
+}
 
     list.innerHTML = lessons.length
         ? lessons.map(lesson => `
@@ -1419,6 +1427,62 @@ function openLesson(id) {
     `;
 
     navigate('lessonDetail');
+}
+let editingLessonId = null;
+
+function openLessonEditor(id = null) {
+    if (!window.cvIsDeveloper) return;
+
+    editingLessonId = id;
+    const lesson = id ? lessons.find(item => item.id === id) : null;
+
+    $('lessonEditorHeading').textContent = lesson
+        ? 'Edit lesson'
+        : 'Create a lesson';
+
+    $('lessonTitleInput').value = lesson?.title || '';
+    $('lessonContentInput').value = lesson?.content || '';
+
+    $('lessonEditorDialog').showModal();
+}
+
+function closeLessonEditor() {
+    $('lessonEditorDialog').close();
+    editingLessonId = null;
+}
+async function saveLesson() {
+    if (!window.cvIsDeveloper) return;
+
+    const client = window.clickVibeSupabase;
+    const title = $('lessonTitleInput').value.trim();
+    const content = $('lessonContentInput').value.trim();
+
+    if (!title || !content) {
+        toast('Please enter a title and lesson content.');
+        return;
+    }
+
+    const payload = {
+        title,
+        content,
+        updated_at: new Date().toISOString()
+    };
+
+    const result = editingLessonId
+        ? await client.from('learn_lessons')
+            .update(payload).eq('id', editingLessonId)
+        : await client.from('learn_lessons')
+            .insert({ ...payload, created_by: (await client.auth.getUser()).data.user.id });
+
+    if (result.error) {
+        console.error('Could not save lesson:', result.error);
+        toast('Could not save lesson.');
+        return;
+    }
+
+    closeLessonEditor();
+    toast('Lesson saved.');
+    await loadLessons();
 }
 function navigateFromBottomNav(view) {
     navigate(view);
@@ -4751,5 +4815,29 @@ cvInitAuth();
 
 
 </dialog>
+<dialog id="lessonEditorDialog">
+    <h3 id="lessonEditorHeading">Create a lesson</h3>
 
+    <input
+            id="lessonTitleInput"
+            type="text"
+            placeholder="Lesson title"
+            maxlength="120">
+
+    <textarea
+            id="lessonContentInput"
+            placeholder="Write your lesson..."
+            rows="10"></textarea>
+
+    <div class="delete-dialog-actions">
+        <button type="button" class="delete-dialog-cancel"
+                onclick="closeLessonEditor()">
+            Cancel
+        </button>
+        <button type="button" class="delete-dialog-confirm"
+                onclick="saveLesson()">
+            Save lesson
+        </button>
+    </div>
+</dialog>
 </body></html>
