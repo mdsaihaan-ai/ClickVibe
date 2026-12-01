@@ -1008,7 +1008,7 @@ flex: 1;
                 onclick="navigate('notifications')">♧</button>
     </header>
 
-<main class="main"><section id="homeView"><div class="hero"><div class="eyebrow">The builder network</div><h1>Make the next move <span class="gold">count.</span></h1><p>A focused space to share ideas, build ventures, document experiments, and move forward with people who get it.</p><div class="actions"><button class="btn primary" onclick="openCreate()">＋ Share an idea</button><button class="btn" onclick="navigate('explore')">Explore projects ↗</button></div></div><div class="stats"><div class="stat"><b id="statIdeas">3</b><span>Ideas shared</span></div><div class="stat"><b id="statVentures">2</b><span>Ventures tracked</span></div><div class="stat"><b id="statUpdates">5</b><span>Updates logged</span></div></div><div class="sectionhead"><h2>Community feed</h2><span class="muted" style="font-size:10px;letter-spacing:.2px">Live in this prototype</span></div><div class="filters" id="feedFilters"><button class="chip active" data-filter="All">All activity</button><button class="chip" data-filter="Idea">Ideas</button><button class="chip" data-filter="Venture">Ventures</button><button class="chip" data-filter="Update">Updates</button></div><div id="feed"></div></section>
+<main class="main"><section id="homeView"><div class="hero"><div class="eyebrow">The builder network</div><h1>Make the next move <span class="gold">count.</span></h1><p>A focused space to share ideas, build ventures, document experiments, and move forward with people who get it.</p><div class="actions"><button class="btn primary" onclick="openCreate()">＋ Share an idea</button><button class="btn" onclick="navigate('learn')">Learn business ↗</button></div></div><div class="stats"><div class="stat"><b id="statIdeas">3</b><span>Ideas shared</span></div><div class="stat"><b id="statVentures">2</b><span>Ventures tracked</span></div><div class="stat"><b id="statUpdates">5</b><span>Updates logged</span></div></div><div class="sectionhead"><h2>Community feed</h2><span class="muted" style="font-size:10px;letter-spacing:.2px">Live in this prototype</span></div><div class="filters" id="feedFilters"><button class="chip active" data-filter="All">All activity</button><button class="chip" data-filter="Idea">Ideas</button><button class="chip" data-filter="Venture">Ventures</button><button class="chip" data-filter="Update">Updates</button></div><div id="feed"></div></section>
 <section id="ideasView" class="hidden"><div class="eyebrow">Think out loud</div><div class="sectionhead"><h2>Ideas</h2><button class="btn small primary" onclick="openCreate('Idea')">＋ New idea</button></div><p class="muted">What should exist? Who needs it? How could it work?</p><div id="ideasList"></div></section>
     <section id="groupsView" class="hidden">
         <div class="eyebrow">Build together</div>
@@ -1091,6 +1091,13 @@ flex: 1;
         </p>
 
         <div id="learnList"></div>
+    </section>
+    <section id="lessonDetailView" class="hidden">
+        <button class="btn" onclick="navigate('learn')">
+            ← Back to Learn
+        </button>
+
+        <div id="lessonDetailContent" style="margin-top:20px"></div>
     </section>
     <section id="postDetailView" class="hidden">
         <button class="btn" type="button" onclick="closePostDetail()">
@@ -1294,7 +1301,7 @@ function openPostDetail(postId) {
     'home',
     'ideas',
     'groups',
-    'explore',
+    'learn',
     'profile'
 ].find(view => {
         const element = document.getElementById(view + 'View');
@@ -1399,7 +1406,20 @@ async function loadLessons() {
         `).join('')
         : '<div class="empty">No lessons published yet.</div>';
 }
+function openLesson(id) {
+    const lesson = lessons.find(item => item.id === id);
+    if (!lesson) return;
 
+    $('lessonDetailContent').innerHTML = `
+        <div class="eyebrow">Business lesson</div>
+        <h2>${esc(lesson.title)}</h2>
+        <div class="card" style="white-space:pre-wrap;line-height:1.7">
+            ${esc(lesson.content)}
+        </div>
+    `;
+
+    navigate('lessonDetail');
+}
 function navigateFromBottomNav(view) {
     navigate(view);
 
@@ -1503,7 +1523,8 @@ function navigate(view){
     'groups',
 'groupDetail',
 'learn',
-        'postDetail',
+'lessonDetail',
+'postDetail',
     'profile',
     'create',
     'notifications'
@@ -1550,6 +1571,7 @@ function handleAndroidBack() {
 const screenOrder = {
     postDetail: cvPostDetailReturnView || 'home',
     groupDetail: 'groups',
+    lessonDetail: 'learn',
     create: 'home'
 };
 
@@ -1558,8 +1580,9 @@ const screenOrder = {
     'ideas',
     'groups',
 'groupDetail',
-'explore',
-    'postDetail',
+'learn',
+'lessonDetail',
+'postDetail',
     'notifications',
     'profile',
     'create'
